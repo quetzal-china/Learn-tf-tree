@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 ## @file dynamic_tf_broadcaster.py
-# @brief 多机器人动态 TF 坐标变换广播器
-# @details 发布 3 个机器人的动态 TF 树，每个机器人在圆形轨迹上运动
-# @author liuyuxin
-# @date 2026-03-07
+## @brief Multi-robot dynamic TF coordinate transformation broadcaster
+## @details Publishes dynamic TF trees for 3 robots moving in circular trajectories
+## @author liuyuxin
+## @date 2026-03-07
 
 import math
 import rclpy
@@ -13,78 +13,78 @@ from tf2_ros import TransformBroadcaster
 
 
 ## @class DynamicTfBroadcaster
-# @brief 动态 TF 广播器类
-# @details 用于发布多个机器人的动态坐标变换，模拟机器人在圆形轨迹上运动
+## @brief Dynamic TF broadcaster class
+## @details Publishes dynamic coordinate transforms for multiple robots simulating circular motion
 class DynamicTfBroadcaster(Node):
 
-    ## 构造函数
-    # @details 初始化 3 个机器人的配置参数和定时器
+    ## Constructor
+    # @details Initializes configuration parameters for 3 robots and timer
     def __init__(self):
         super().__init__("dynamic_tf_broadcaster")
         self.dynamicBr = TransformBroadcaster(self)
-        # 疑问：为什么这里用 TransformBroadcaster 而不是 StaticTransformBroadcaster？
-        # 心得：因为机器人位置在变化，需要持续发布更新后的变换
+        # Why use TransformBroadcaster instead of StaticTransformBroadcaster?
+        # Robot positions change, need to continuously publish updated transforms
 
-        # 机器人配置字典
-        # 每个机器人包含：初始位置 (x0,y0,z0)、圆周运动半径、角速度
+        # Robot configuration dictionary
+        # Each robot contains: initial position (x0,y0,z0), radius, angular velocity
         self.robots = {
             "robot_0": {
-                "x0": 1.0,   # 题目要求：初始 x=1
-                "y0": 9.0,   # 题目要求：初始 y=9
-                "z0": 1.0,   # 题目要求：z=1
+                "x0": 1.0,   # Required: initial x=1
+                "y0": 9.0,   # Required: initial y=9
+                "z0": 1.0,   # Required: z=1
                 "radius": 2.0,
-                "omega": 0.5  # 角速度 0.5 rad/s
+                "omega": 0.5  # Angular velocity 0.5 rad/s
             },
             "robot_1": {
-                "x0": 9.0,   # 题目要求：初始 x=9
-                "y0": 8.0,   # 题目要求：初始 y=8
+                "x0": 9.0,   # Required: initial x=9
+                "y0": 8.0,   # Required: initial y=8
                 "z0": 1.0,
                 "radius": 1.5,
-                "omega": 0.3  # 不同的角速度
+                "omega": 0.3  # Different angular velocity
             },
             "robot_2": {
-                "x0": 0.0,   # 题目要求：初始 x=0
-                "y0": 0.0,   # 题目要求：初始 y=0
+                "x0": 0.0,   # Required: initial x=0
+                "y0": 0.0,   # Required: initial y=0
                 "z0": 1.0,
                 "radius": 2.5,
-                "omega": 0.7  # 不同的角速度
+                "omega": 0.7  # Different angular velocity
             }
         }
-        # 心得：使用字典存储配置，方便扩展更多机器人
+        # Using dictionary for configuration makes it easy to add more robots
 
         self.startTime = self.get_clock().now()
-        # 定时器：50ms 发布一次（20Hz）
+        # Timer: publish every 50ms (20Hz)
         self.timer = self.create_timer(0.05, self.timerCallback)
 
         self.get_logger().info("Dynamic TF broadcaster started for 3 robots")
 
-    ## 定时器回调函数
-    # @details 计算机器人当前位置并发布 TF 变换
+    ## Timer callback function
+    # @details Calculates robot positions and publishes TF transforms
     def timerCallback(self):
         currentTime = self.get_clock().now()
-        # 计算经过的时间（秒）
+        # Calculate elapsed time in seconds
         elapsed = (currentTime - self.startTime).nanoseconds / 1e9
 
         transformList = []
 
-        # 遍历所有机器人
+        # Iterate through all robots
         for robotName in self.robots:
             config = self.robots[robotName]
             ns = robotName
 
-            # 计算圆形轨迹位置
-            # 公式：x = x0 + r*cos(omega*t), y = y0 + r*sin(omega*t)
+            # Calculate circular trajectory position
+            # Formula: x = x0 + r*cos(omega*t), y = y0 + r*sin(omega*t)
             angle = config["omega"] * elapsed
             x = config["x0"] + config["radius"] * math.cos(angle)
             y = config["y0"] + config["radius"] * math.sin(angle)
             z = config["z0"]
-            # 疑问：为什么用 cos 和 sin 就可以实现圆周运动？
-            # 心得：这是参数方程，需要复习一下高中数学
+            # How does cos and sin achieve circular motion?
+            # This is parametric equation, need to review high school math
 
-            # 计算机器人朝向（面对运动方向）
+            # Calculate robot orientation (facing direction of motion)
             yaw = angle + math.pi / 2
-            # 疑问：为什么要加 pi/2？
-            # 心得：因为初始角度是沿 x 轴的，需要旋转 90 度面向切线方向
+            # Why add pi/2?
+            # Initial angle is along x-axis, need to rotate 90 degrees to face tangent direction
 
             # ========== world -> odom ==========
             trans1 = TransformStamped()
@@ -163,15 +163,15 @@ class DynamicTfBroadcaster(Node):
             trans7.transform.rotation.w = 1.0
             transformList.append(trans7)
 
-        # 发布所有变换
+        # Publish all transforms
         self.dynamicBr.sendTransform(transformList)
 
-    ## 欧拉角转四元数
-    # @param roll 翻滚角（弧度）
-    # @param pitch 俯仰角（弧度）
-    # @param yaw 偏航角（弧度）
-    # @return 四元数对象
-    # @details 将欧拉角转换为四元数，用于表示机器人朝向
+    ## Convert Euler angles to quaternion
+    # @param roll Roll angle in radians
+    # @param pitch Pitch angle in radians
+    # @param yaw Yaw angle in radians
+    # @return Quaternion object
+    # @details Converts Euler angles to quaternion for robot orientation
     def quaternionFromEuler(self, roll, pitch, yaw):
         cy = math.cos(yaw * 0.5)
         sy = math.sin(yaw * 0.5)
@@ -185,12 +185,12 @@ class DynamicTfBroadcaster(Node):
         q.x = sr * cp * cy - cr * sp * sy
         q.y = cr * sp * cy + sr * cp * sy
         q.z = cr * cp * sy - sr * sp * cy
-        # 疑问：这个公式是怎么来的？
-        # 心得：四元数转换公式，需要查资料理解，暂时当黑盒使用
+        # Where does this formula come from?
+        # Quaternion conversion formula, need to research, using as black box for now
         return q
 
 
-## 主函数
+## Main function
 def main(args=None):
     rclpy.init(args=args)
     node = DynamicTfBroadcaster()

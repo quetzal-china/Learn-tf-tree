@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 ## @file dynamic_tf_manager.py
-# @brief 动态 TF 树管理器
-# @details 管理机器人之间的抓取/释放操作，动态切换 TF 父子关系
-# @author liuyuxin
-# @date 2026-03-07
+## @brief Dynamic TF tree manager
+## @details Manages grasp/release operations between robots, dynamically switches TF parent-child relationships
+## @author liuyuxin
+## @date 2026-03-07
 
 import rclpy
 from rclpy.node import Node
@@ -15,12 +15,12 @@ from tf2_py import ExtrapolationException, LookupException
 
 
 ## @class DynamicTfManager
-# @brief 动态 TF 管理器类
-# @details 处理机器人抓取/释放命令，维护动态 TF 树结构
+## @brief Dynamic TF manager class
+## @details Handles robot grasp/release commands, maintains dynamic TF tree structure
 class DynamicTfManager(Node):
 
-    ## 构造函数
-    # @details 初始化 TF 缓冲区、广播器、订阅者和定时器
+    ## Constructor
+    # @details Initializes TF buffer, broadcaster, subscriber and timer
     def __init__(self):
         super().__init__("dynamic_tf_manager")
 
@@ -28,16 +28,16 @@ class DynamicTfManager(Node):
         self.tfListener = TransformListener(self.tfBuffer, self)
         self.br = TransformBroadcaster(self)
 
-        # 机器人列表
+        # Robot list
         self.robots = ["robot_0", "robot_1", "robot_2"]
 
-        # 抓取关系字典：key=被抓取的机器人，value=抓取的机器人
-        # 例如：{"robot_1": "robot_0"} 表示 robot_0 抓着 robot_1
+        # Grasp relationship dictionary: key=grasped robot, value=grasping robot
+        # Example: {"robot_1": "robot_0"} means robot_0 is grasping robot_1
         self.graspRelations = {}
-        # 疑问：为什么用字典而不是列表？
-        # 心得：字典可以快速查找某个机器人是否被抓，以及被谁抓取
+        # Why use dictionary instead of list?
+        # Dictionary allows quick lookup of whether a robot is grasped and by whom
 
-        # 订阅抓取命令话题
+        # Subscribe to grasp command topic
         self.sub = self.create_subscription(
             String,
             "grasp_command",
@@ -45,13 +45,13 @@ class DynamicTfManager(Node):
             10
         )
 
-        # 定时器：50ms 发布一次 TF
+        # Timer: publish TF every 50ms
         self.timer = self.create_timer(0.05, self.timerCallback)
 
         self.get_logger().info("Dynamic TF Manager started")
 
-    ## 命令回调函数
-    # @param msg 命令消息，格式："grasp robot_0 robot_1" 或 "release robot_0 robot_1"
+    ## Command callback function
+    # @param msg Command message, format: "grasp robot_0 robot_1" or "release robot_0 robot_1"
     def commandCallback(self, msg):
         parts = msg.data.strip().split()
         if len(parts) != 3:
@@ -69,77 +69,77 @@ class DynamicTfManager(Node):
         else:
             self.get_logger().error("Unknown command: " + command)
 
-    ## 处理抓取命令
-    # @param robotA 抓取的机器人
-    # @param robotB 被抓取的机器人
-    # @details 检查合法性并记录抓取关系
+    ## Handle grasp command
+    # @param robotA Grasping robot
+    # @param robotB Grasped robot
+    # @details Checks validity and records grasp relationship
     def handleGrasp(self, robotA, robotB):
         self.get_logger().info("Grasp command: " + robotA + " grasping " + robotB)
 
-        # 检查 1: robotB 是否已经被抓取
+        # Check 1: Is robotB already grasped?
         if robotB in self.graspRelations.values():
             self.get_logger().error(robotB + " is already grasped!")
             return
 
-        # 检查 2: robotA 是否已经在抓取别的机器人
+        # Check 2: Is robotA already grasping another robot?
         if robotA in self.graspRelations:
             self.get_logger().error(robotA + " is already grasping something!")
             return
 
-        # 检查 3: 不能抓取自己
+        # Check 3: Cannot grasp itself
         if robotA == robotB:
             self.get_logger().error("Robot cannot grasp itself!")
             return
 
-        # 检查 4: 是否会形成循环依赖
+        # Check 4: Would this create a cycle?
         if self.wouldCreateCycle(robotA, robotB):
             self.get_logger().error("Grasp would create a cycle!")
             return
 
-        # 记录抓取关系
+        # Record grasp relationship
         self.graspRelations[robotB] = robotA
         self.get_logger().info("Successfully recorded: " + robotB + " is now grasped by " + robotA)
-        # 心得：抓取逻辑需要仔细考虑各种边界情况
+        # Grasp logic requires careful consideration of various edge cases
 
-    ## 处理释放命令
-    # @param robotA 抓取的机器人
-    # @param robotB 被抓取的机器人
+    ## Handle release command
+    # @param robotA Grasping robot
+    # @param robotB Grasped robot
     def handleRelease(self, robotA, robotB):
         self.get_logger().info("Release command: " + robotA + " releasing " + robotB)
 
-        # 检查：robotB 是否被抓取
+        # Check: Is robotB being grasped?
         if robotB not in self.graspRelations:
             self.get_logger().error(robotB + " is not being grasped!")
             return
 
-        # 检查：是否是 robotA 抓着 robotB
+        # Check: Is robotA grasping robotB?
         if self.graspRelations[robotB] != robotA:
             self.get_logger().error(robotB + " is not grasped by " + robotA + "!")
             return
 
-        # 删除抓取关系
+        # Delete grasp relationship
         del self.graspRelations[robotB]
         self.get_logger().info("Released: " + robotB)
 
-    ## 检查是否会形成循环依赖
-    # @param robotA 抓取的机器人
-    # @param robotB 被抓取的机器人
-    # @return 如果会形成循环返回 True，否则返回 False
-    # @details 使用遍历法检查是否形成环路
+    ## Check if cycle would be created
+    # @param robotA Grasping robot
+    # @param robotB Grasped robot
+    # @return True if cycle would be created, False otherwise
+    # @details Uses traversal method to check for cycles
     def wouldCreateCycle(self, robotA, robotB):
         visited = set()
         current = robotA
 
-        # 从 robotA 向上遍历
+        # Traverse upward from robotA
         while current:
             if current == robotB:
-                return True  # 形成环路
+                return True  # Cycle detected
             if current in visited:
-                return True  # 防止死循环
+                return True  # Prevent infinite loop
             visited.add(current)
             current = self.graspRelations.get(current)
 
-        # 检查 robotB 的子树
+        # Check subtree of robotB
         if robotB in self.graspRelations:
             child = robotB
             while child:
@@ -151,11 +151,11 @@ class DynamicTfManager(Node):
                 child = self.graspRelations.get(child)
 
         return False
-        # 疑问：这个算法是怎么工作的？
-        # 心得：类似于链表找环，需要画图理解
+        # How does this algorithm work?
+        # Similar to cycle detection in linked list, need to draw diagram to understand
 
-    ## 定时器回调函数
-    # @details 发布所有机器人的 TF 变换
+    ## Timer callback function
+    # @details Publishes TF transforms for all robots
     def timerCallback(self):
         currentTime = self.get_clock().now()
         transformList = []
@@ -163,21 +163,21 @@ class DynamicTfManager(Node):
         for robot in self.robots:
             ns = robot
 
-            # 如果这个机器人在抓取别的机器人，跳过（由子节点处理）
+            # Skip if this robot is grasping another (handled by child)
             if robot in self.graspRelations:
                 continue
 
-            # 查找父节点
+            # Find parent
             parent = self.graspRelations.get(robot)
             if parent:
                 parentFrame = parent + "/gripper"
             else:
                 parentFrame = "world"
-            # 心得：根据更正通知，任务 4 可以忽略 odom
+            # Per update notice, task 4 can ignore odom
 
             try:
                 if parent:
-                    # 查询被抓取机器人的变换
+                    # Query transform of grasped robot
                     transform = self.tfBuffer.lookup_transform(
                         parentFrame,
                         ns + "/base_link",
@@ -187,7 +187,7 @@ class DynamicTfManager(Node):
                     transform.header.frame_id = parentFrame
                     transformList.append(transform)
                 else:
-                    # 发布自由机器人的变换（简化版，固定在原点）
+                    # Publish transform for free robot (simplified, fixed at origin)
                     t = TransformStamped()
                     t.header.stamp = currentTime.to_msg()
                     t.header.frame_id = "world"
@@ -205,7 +205,7 @@ class DynamicTfManager(Node):
             self.br.sendTransform(transformList)
 
 
-## 主函数
+## Main function
 def main(args=None):
     rclpy.init(args=args)
     node = DynamicTfManager()

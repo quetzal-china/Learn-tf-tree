@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 ## @file static_tf_broadcaster.py
-# @brief 静态 TF 坐标变换广播器
-# @details 发布机器人的静态 TF 树结构
-# @author liuyuxin
-# @date 2026-03-07
+## @brief Static TF coordinate transformation broadcaster
+## @details Publishes static TF tree structure for the robot
+## @author liuyuxin
+## @date 2026-03-07
 
 import rclpy
 from rclpy.node import Node
@@ -12,25 +12,25 @@ from tf2_ros import StaticTransformBroadcaster
 
 
 ## @class StaticTfBroadcaster
-# @brief 静态 TF 广播器类
-# @details 用于发布机器人各个坐标系之间的静态变换关系
+## @brief Static TF broadcaster class
+## @details Publishes static transformation relationships between robot coordinate frames
 class StaticTfBroadcaster(Node):
 
-    ## 构造函数
-    # @param robotNamespace 机器人命名空间，默认为"robot_0"
+    ## Constructor
+    # @param robotNamespace Robot namespace, default is "robot_0"
     def __init__(self, robotNamespace="robot_0"):
         super().__init__("static_tf_broadcaster", namespace=robotNamespace)
-        self.robotNs = robotNamespace  # 存储命名空间
-        self.staticBr = StaticTransformBroadcaster(self)  # 静态变换广播器
-        # 疑问：这里为什么要用 StaticTransformBroadcaster 而不是普通的 TransformBroadcaster？
-        # 心得：StaticTransformBroadcaster 只需要发布一次，普通广播器需要持续发布
+        self.robotNs = robotNamespace  # Store namespace
+        self.staticBr = StaticTransformBroadcaster(self)  # Static transform broadcaster
+        # Why use StaticTransformBroadcaster instead of regular TransformBroadcaster?
+        # StaticTransformBroadcaster only needs to publish once, regular broadcaster needs continuous publishing
         self.publishTransforms()
 
-    ## 发布所有静态坐标变换
-    # @details 构建完整的 TF 树：world->odom->base_link->(base_footprint, arm_base->...)
+    ## Publish all static coordinate transforms
+    # @details Builds complete TF tree: world->odom->base_link->(base_footprint, arm_base->...)
     def publishTransforms(self):
-        transformList = []  # 存储所有变换的列表
-        # 心得：使用列表一次性发布所有变换，效率更高
+        transformList = []  # List to store all transforms
+        # Publishing all transforms at once using a list is more efficient
 
         # ========== world -> odom ==========
         trans1 = TransformStamped()
@@ -42,8 +42,8 @@ class StaticTfBroadcaster(Node):
         trans1.transform.translation.z = 0.0
         trans1.transform.rotation.w = 1.0
         transformList.append(trans1)
-        # 疑问：为什么 odom 和 world 要分开？直接用一个不行吗？
-        # 心得：odom 是里程计坐标系，会有漂移，world 是世界坐标系，是固定的
+        # Why separate odom and world? Can't we use just one?
+        # odom is odometry frame with drift, world is fixed world frame
 
         # ========== odom -> base_link ==========
         trans2 = TransformStamped()
@@ -64,8 +64,8 @@ class StaticTfBroadcaster(Node):
         trans3.transform.translation.x = 0.0
         trans3.transform.translation.y = 0.0
         trans3.transform.translation.z = 0.0
-        # 疑问：base_footprint 和 base_link 有什么区别？
-        # 心得：base_footprint 是 base_link 在地面的投影，z 坐标为 0，用于平面导航
+        # What's the difference between base_footprint and base_link?
+        # base_footprint is projection of base_link on ground (z=0), used for planar navigation
         trans3.transform.rotation.w = 1.0
         transformList.append(trans3)
 
@@ -74,57 +74,57 @@ class StaticTfBroadcaster(Node):
         trans4.header.stamp = self.get_clock().now().to_msg()
         trans4.header.frame_id = self.robotNs + "/base_link"
         trans4.child_frame_id = self.robotNs + "/arm_base"
-        trans4.transform.translation.x = 0.1  # 题目要求：x 偏移 0.1
+        trans4.transform.translation.x = 0.1  # Required: x offset 0.1
         trans4.transform.translation.y = 0.0
-        trans4.transform.translation.z = 0.2  # 题目要求：z 偏移 0.2
+        trans4.transform.translation.z = 0.2  # Required: z offset 0.2
         trans4.transform.rotation.w = 1.0
         transformList.append(trans4)
-        # 注意：arm_base 和 base_footprint 都挂载在 base_link 上
+        # Note: arm_base and base_footprint both attach to base_link
 
         # ========== arm_base -> arm_joint1 ==========
         trans5 = TransformStamped()
         trans5.header.stamp = self.get_clock().now().to_msg()
         trans5.header.frame_id = self.robotNs + "/arm_base"
         trans5.child_frame_id = self.robotNs + "/arm_joint1"
-        trans5.transform.translation.x = 0.0  # 题目更正：视为重合
+        trans5.transform.translation.x = 0.0  # Updated: treat as coincident
         trans5.transform.translation.y = 0.0
         trans5.transform.translation.z = 0.0
         trans5.transform.rotation.w = 1.0
         transformList.append(trans5)
-        # 疑问：为什么 arm_base 和 arm_joint1 要视为重合？
-        # 心得：可能是简化模型，实际中 joint1 就是臂的起点
+        # Why treat arm_base and arm_joint1 as coincident?
+        # Probably simplified model, in reality joint1 is the arm starting point
 
         # ========== arm_joint1 -> arm_joint2 ==========
         trans6 = TransformStamped()
         trans6.header.stamp = self.get_clock().now().to_msg()
         trans6.header.frame_id = self.robotNs + "/arm_joint1"
         trans6.child_frame_id = self.robotNs + "/arm_joint2"
-        trans6.transform.translation.x = 0.514  # 题目要求：长度 0.514m
+        trans6.transform.translation.x = 0.514  # Required: length 0.514m
         trans6.transform.translation.y = 0.0
         trans6.transform.translation.z = 0.0
         trans6.transform.rotation.w = 1.0
         transformList.append(trans6)
-        # 心得：这里假设机械臂是沿 x 轴延伸的
+        # Assuming arm extends along x-axis
 
         # ========== arm_joint2 -> gripper ==========
         trans7 = TransformStamped()
         trans7.header.stamp = self.get_clock().now().to_msg()
         trans7.header.frame_id = self.robotNs + "/arm_joint2"
         trans7.child_frame_id = self.robotNs + "/gripper"
-        trans7.transform.translation.x = 0.05  # 估计值
+        trans7.transform.translation.x = 0.05  # Estimated value
         trans7.transform.translation.y = 0.0
         trans7.transform.translation.z = 0.0
         trans7.transform.rotation.w = 1.0
         transformList.append(trans7)
 
-        # 一次性发送所有变换
+        # Send all transforms at once
         self.staticBr.sendTransform(transformList)
         self.get_logger().info("Published static TF tree for " + self.robotNs)
-        # 心得：日志输出很重要，可以确认节点是否正常工作
+        # Log output is important to confirm node is working properly
 
 
-## 主函数
-# @details 初始化 ROS2 节点并运行
+## Main function
+# @details Initializes ROS2 node and runs
 def main(args=None):
     rclpy.init(args=args)
     robotNs = "robot_0"

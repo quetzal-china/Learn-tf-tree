@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 ## @file tf_listener_node.py
-# @brief TF 监听器节点
-# @details 订阅查询请求，返回指定时间点的 TF 变换，支持历史查询
-# @author liuyuxin
-# @date 2026-03-07
+## @brief TF listener node
+## @details Subscribes to query requests and returns TF transforms at specified timestamps, supports historical queries
+## @author liuyuxin
+## @date 2026-03-07
 
 import rclpy
 from rclpy.node import Node
@@ -16,30 +16,30 @@ from tf2_py import ExtrapolationException, LookupException, ConnectivityExceptio
 
 
 ## @class TfListenerNode
-# @brief TF 监听器类
-# @details 监听 TF 变换并响应查询请求，支持 5 秒内的历史查询
+## @brief TF listener class
+## @details Listens to TF transforms and responds to query requests, supports historical queries within 5 seconds
 class TfListenerNode(Node):
 
-    ## 构造函数
-    # @details 初始化 TF 缓冲区、监听器、订阅者和发布者
+    ## Constructor
+    # @details Initializes TF buffer, listener, subscriber and publisher
     def __init__(self):
         super().__init__("tf_listener_node")
 
-        # TF 缓冲区，用于存储历史变换
+        # TF buffer for storing historical transforms
         self.tfBuffer = Buffer()
-        # TF 监听器，用于订阅 TF 变换并存入缓冲区
-        # 疑问：为什么需要 Buffer 和 Listener 两个对象？
-        # 心得：Buffer 是数据存储，Listener 是订阅器，分开设计符合单一职责原则
+        # TF listener subscribes to TF transforms and stores them in buffer
+        # Why need both Buffer and Listener?
+        # Buffer is for data storage, Listener is subscriber, separation follows single responsibility principle
         self.tfListener = TransformListener(self.tfBuffer, self)
 
-        # 订阅查询请求话题
+        # Subscribe to query request topic
         self.querySub = self.create_subscription(
             String,
             "target_query",
             self.queryCallback,
             10
         )
-        # 发布查询结果
+        # Publish query results
         self.resultPub = self.create_publisher(
             TransformStamped,
             "tf_query_result",
@@ -47,14 +47,14 @@ class TfListenerNode(Node):
         )
 
         self.get_logger().info("TF Listener Node started")
-        # 心得：日志可以帮助调试，确认节点是否正常启动
+        # Logging helps with debugging and confirming node startup
 
-    ## 查询请求回调函数
-    # @param msg 查询请求消息，格式："source_frame,target_frame,timestamp_sec,timestamp_nanosec"
-    # @details 解析请求，查询 TF 变换，发布结果
+    ## Query request callback function
+    # @param msg Query request message, format: "source_frame,target_frame,timestamp_sec,timestamp_nanosec"
+    # @details Parses request, queries TF transform, publishes result
     def queryCallback(self, msg):
         try:
-            # 解析请求字符串
+            # Parse request string
             parts = msg.data.split(",")
             if len(parts) != 4:
                 self.publishError("Invalid format. Use: source_frame,target_frame,timestamp_sec,timestamp_nanosec")
@@ -68,20 +68,20 @@ class TfListenerNode(Node):
             queryTime = Time(seconds=timestampSec, nanoseconds=timestampNanosec)
             currentTime = self.get_clock().now()
 
-            # 检查 1：查询时间是否在未来
+            # Check 1: Is query time in the future?
             if queryTime > currentTime:
                 self.publishError("Query time is in the future. Current: " + str(currentTime) + ", Query: " + str(queryTime))
                 return
 
-            # 检查 2：查询时间是否超出缓存范围（5 秒）
+            # Check 2: Is query time outside buffer range (5 seconds)?
             bufferOldest = currentTime - Duration(seconds=5)
             if queryTime < bufferOldest:
                 self.publishError("Query time is older than buffer range. Oldest: " + str(bufferOldest) + ", Query: " + str(queryTime))
                 return
-            # 疑问：为什么缓存范围是 5 秒？可以改吗？
-            # 心得：缓存时间越长占用内存越多，5 秒是默认值，可以根据需要调整
+            # Why is buffer range 5 seconds? Can it be changed?
+            # Longer buffer uses more memory, 5 seconds is default, can be adjusted as needed
 
-            # 执行 TF 查询
+            # Execute TF query
             if self.tfBuffer.can_transform(
                 targetFrame,
                 sourceFrame,
@@ -100,38 +100,38 @@ class TfListenerNode(Node):
                 self.publishError("Cannot transform from " + sourceFrame + " to " + targetFrame)
 
         except ExtrapolationException as e:
-            # 外推异常：请求的时间超出可用数据范围
+            # Extrapolation exception: requested time outside available data range
             self.publishError("Extrapolation error: " + str(e))
         except LookupException as e:
-            # 查找异常：坐标系不存在
+            # Lookup exception: coordinate frame does not exist
             self.publishError("Lookup error - coordinate system not exist: " + str(e))
         except ConnectivityException as e:
-            # 连通性异常：TF 树断裂
+            # Connectivity exception: TF tree is broken
             self.publishError("Connectivity error - TF tree broken: " + str(e))
         except Exception as e:
-            # 其他未知异常
+            # Other unknown exceptions
             self.publishError("Unknown error: " + str(e))
-        # 心得：异常处理很重要，可以让使用者知道出了什么问题
+        # Exception handling is important, lets users know what went wrong
 
-    ## 发布错误信息
-    # @param errorMsg 错误描述字符串
-    # @details 将错误信息通过 TransformStamped 发布（复用消息类型）
+    ## Publish error message
+    # @param errorMsg Error description string
+    # @details Publishes error info via TransformStamped (reusing message type)
     def publishError(self, errorMsg):
         t = TransformStamped()
         t.header.stamp = self.get_clock().now().to_msg()
         t.header.frame_id = "error"
-        t.child_frame_id = errorMsg  # 将错误信息放在 child_frame_id 中
+        t.child_frame_id = errorMsg  # Put error message in child_frame_id
         t.transform.translation.x = 0.0
         t.transform.translation.y = 0.0
         t.transform.translation.z = 0.0
-        t.transform.rotation.w = 0.0  # w=0 表示这是一个错误消息
+        t.transform.rotation.w = 0.0  # w=0 indicates this is an error message
         self.resultPub.publish(t)
         self.get_logger().error(errorMsg)
-        # 疑问：为什么不单独定义一个错误消息类型？
-        # 心得：可以定义，但为了简化就复用了 TransformStamped
+        # Why not define a separate error message type?
+        # Could define one, but reusing TransformStamped simplifies things
 
 
-## 主函数
+## Main function
 def main(args=None):
     rclpy.init(args=args)
     node = TfListenerNode()
